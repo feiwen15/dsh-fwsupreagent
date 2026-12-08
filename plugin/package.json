@@ -1,0 +1,63 @@
+{
+  "name": "dsh-fwsupreagent",
+  "version": "0.6.90",
+  "license": "MIT",
+  "description": "fw supreagent: a session-triggered dispatcher. The session you talk to schedules tickets, executor sessions do the work; five quiet moments; a board; external project memory enforced by code.",
+  "author": "feiwen",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "superagent"
+  ],
+  "icon": "./icon.svg",
+  "type": "module",
+  "scripts": {
+    "test": "node ../tools/test-all.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./preset-compaction": "./preset-compaction.js",
+    "./m5-compaction-provider": "./m5-compaction-provider.js",
+    "./compress-tool": "./compress-tool.js",
+    "./m5-compaction-engine": "./m5-compaction-engine.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "preset-compaction.js",
+    "m5-compaction-provider.js",
+    "compress-tool.js",
+    "m5-compaction-engine.js",
+    "adapter.js",
+    "host",
+    "docs",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.0-rc.2 <0.3.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

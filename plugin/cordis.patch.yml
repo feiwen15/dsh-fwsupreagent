@@ -1,0 +1,186 @@
+# Superagent bundle patch (0.6.90, 2026-12-08).
+#
+# 本版本变更：
+#  1) 插件功能只作用于 **agentPreset = fwsuperagent 的会话**；其它会话（standard/ptc/minimal/
+#     cordis）恢复 DSH 原生状态（无插件提示词/工具/guard/档案注入）。
+#     → 实现：host 插件行仍在 root，但 session-facing 注册改为在 decoration 里按 agent.ctx
+#       scoped 注册（见 plugin/host/session-face.js）；本插件把**部署默认预设设为 fwsuperagent**
+#       （见文末 §3 的 id-targeted override；回滚＝删该行 + 重启 DSH）。
+#
+#     ⚠ 覆盖关系：本文件早先约定不修改 `agent-preset-registry` 默认值
+#       （保持出厂 default=standard，新会话默认原生）；后续新令要求把新会话的默认模式
+#       改成 fw supreagent，并将该配置作为安装插件后的默认设置。该要求与旧约定
+#       **直接冲突** ⇒ 按新令覆盖（落地见文末 §3；旧条款作废）。
+#  2) 压缩兜底：root 层 `compaction-basic` / `command-compact` / `tool-result-pruner` 的
+#     禁用**不要写在这里**——`@deepseek-ai/dsh-web-app` bundle 已经 disabled:true（见其
+#     cordis.patch.yml「the agent plane moves behind agent presets」段），压缩三件由各 preset
+#     在自己的隔离组里自带：standard.patch.yml 用 stock 三件；下面 preset-fwsuperagent 的
+#     compaction 隔离组自本版本起由 **provider（继承 stock 引擎）替换 stock 行**（≈80% 自动压缩经
+#     继承保留）+ command-compact + tool-result-pruner。
+#     → 本文件删掉了此前三条冗余 disabled 覆盖，避免对根组合做多余干预。
+#  3) preset `fwsuperagent`：完整沿用 standard 的工具清单 + compaction 隔离域内追加
+#     `superagent_compress`（只有该隔离域能拿到本会话的 ctx.compaction 引擎）。
+
+# 1) 新工具组 fwsuperagent：standard 工具清单 + 模型主动压缩工具。
+- insert:
+    - id: preset-fwsuperagent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: fwsuperagent
+        name: fw supreagent
+        description: fw supreagent 全部功能入口：标准工具集 + 模型主动压缩（superagent_compress）。插件功能只在此 preset 的会话生效。
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are a coding agent powered by the {{model}} model.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              # 压缩策略②：保留 DSH 原生自动压缩兜底；provider 行替换 stock 行。
+              # 策略②：**自 provide compaction provider**（用本行替换 stock `compaction-basic` 行；同 realm
+              # 单 provider 硬约束 ⇒ 两行互斥、不得并存）。provider 模块导出 cordis 插件：构造时实例化
+              # **继承 `BasicCompactionEngine` 的自有引擎实例**（Service 构造即 provide `ctx.compaction`），
+              # 内部直接跑 M5 行为层（`host/m5-compaction-behavior.js`，⛔ 不重写）；stock ≈80% 自动压缩与
+              # 官方 summarize 兜底经 `super`/委派**继承保留**（DSH 兜底不丢）。
+              # 不包装宿主实例 ⇒ 真机 `engine not writable: method compactIfNeeded not writable` 根因消失；
+              # 旧 `compaction-m5` 包装行已删除（attachM5Host 包装路径退役，模块只保留纯函数供复用）。
+              - id: compaction-provider
+                name: 'dsh-fwsupreagent/m5-compaction-provider'
+                config: {}
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+              # 模型主动触发压缩的工具（与 provider 同一隔离域，能拿到 ctx.compaction；
+              # `superagent_compress` → provider 引擎 `forceLocalCut`，语义不变）
+              - id: superagent-compress-tool
+                name: 'dsh-fwsupreagent/compress-tool'
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true
+
+# 2) 主插件行（host 平面）：看板/看门狗/执行者会话/档案服务 + 按 agent.ctx scoped 的会话面。
+#    插件只对 fwsuperagent 会话装面（session-face.js），其它会话保持原生。
+    - id: superagent-m30
+      name: 'dsh-fwsupreagent'
+      config: {}
+
+# 3) 部署默认预设 = fwsuperagent（id-targeted override）。
+#    默认行为：新会话默认模式为 fw supreagent；安装插件后即作为默认设置。
+#    机制（已核实）：`dsh-agent-preset-registry` 的 `defaultId = selectedDefault ?? default`
+#    （node_modules/@deepseek-ai/dsh-agent-preset-registry/lib/index.js:446-447,471-472）
+#    ⇒ 部署 `default` 生效；用户若在设置 UI 选过默认（`selectedDefault`）则 **UI 优先**。
+#    本行把部署默认（`default`）设为 fwsuperagent：装本插件后，新会话默认即 fw supreagent
+#    （本机已设 `selectedDefault` 的机器不回退）；如需改回请在设置 UI 选择。
+#    ⚠ 本行改的是 host 组合行 ⇒ **只在重启 DSH 后生效**（HMR 不生效），随每次安装后的既有重启生效。
+#    ⛔ 回滚 = 删除下面这 4 行 `- id: agent-preset-registry` 整块（恢复 DSH 出厂 default=standard），
+#       然后重启 DSH。
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: fwsuperagent

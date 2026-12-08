@@ -1,0 +1,30 @@
+# 默认拒绝（白名单仓库）：只接收根 .gitignore / README.md / LICENSE 与 plugin/** 产品面。
+# 本仓库由发布环 P9 准备：git init 已完成；无 commit、无 remote、无 push。
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/plugin/
+!/plugin/**
+
+# 放行之后重新排除（必须位于上方放行规则之后，否则不生效）
+/plugin/test/
+node_modules/
+_tmp/
+*.tgz
+
+# 内部目录（/* 已隐式排除；显式写出便于审计）
+/docs/
+/sources/
+/.superagent/
+/口径/
+/fw-supreagent/
+/analysis/
+/backup/
+/tools/
+
+# 根内部物料（同样由 /* 隐式排除）
+/项目计划.md
+/实现稿.md
+/final-check.txt
+/sidebar-check.txt

@@ -1,0 +1,7 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="fw supreagent">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1f2a44"/>
+  <path d="M18 40c6-2 8-6 10-12 2-6 4-9 9-10" fill="none" stroke="#7fd1ff" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="18" cy="40" r="4" fill="#7fd1ff"/>
+  <circle cx="46" cy="18" r="4" fill="#ffd37f"/>
+  <circle cx="32" cy="32" r="4" fill="#ffffff"/>
+</svg>
